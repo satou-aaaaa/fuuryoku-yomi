@@ -18,7 +18,7 @@ const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: 
 const firstClose = async (q) => { if (await q.locator("#howto[open]").count()) await q.click("#howto-ok"); if (await q.evaluate(() => !!(window.Core && Core.coach && Core.coach.active()))) { await q.evaluate(() => { Core.coach.leave(); scrollTo(0, 0); }); await q.waitForTimeout(100); } }; // はじめての練習の吹き出しをやめてホームへ（sync-template の migrateFirstQa が足した）
 const G = createRequire(import.meta.url)(path.join(root, "data.js"));
 
-const PINS = "max12:0:0.3,v45:0:8.1,shunkan:2:4.3.1,knot:0:3.4.1,v285:1:12.5.6,kijun:2:1.0.3,k50:3:9.6.4,k30:0:8.4.2;v90:3:8.0,v150:2:3.11,v190:1:5.6.4,v70:1:9.6.5,sanbai:2:0.3.1,v285:2:10.3.12,v108:1:5.9.7,k50:2:9.1.6;v45:2:10.9,heikin:0:4.2,v70:2:6.8.3,v220:1:12.5.4,v327:0:11.8.1,v139:1:8.5.3,v172:2:7.5.9,chikei:1:1.3.4"; // 過去の日の問題の印（変わったら過去の日の問題が変わった印。種類・言い方は足すだけでも変わる）
+const PINS = "max12:0:0.3,v45:0:8.1,shunkan:2:4.3.1,knot:0:3.4.1,v285:1:12.5.6,kijun:2:1.0.3,k50:3:9.6.4,k30:0:8.4.2;v90:3:8.0,v150:2:3.11,v190:1:5.6.4,v70:1:9.6.5,sanbai:2:0.3.1,v285:2:10.3.12,v108:1:5.9.7,k50:2:9.1.6;seion:1:2.4,v90:1:7.12,shunkan:2:2.0.1,v70:0:7.10.6,k30:2:8.11.6,v327:2:11.0.8,v172:0:7.3.11,k50:2:9.8.4"; // 過去の日の問題の印（変わったら過去の日の問題が変わった印。種類・言い方は足すだけでも変わる）
 // ---- 1. 問題の作り方（ブラウザを使わない）----
 // 気象庁風力階級表（ゲームとは別に書いた表。data.js の答えがこれと合うかを見る）
 // 出典：気象庁「予報用語 風」https://www.jma.go.jp/jma/kishou/know/yougo_hp/kaze.html の「気象庁風力階級表」（2026-11-26 に読んだ）
@@ -78,13 +78,14 @@ const FACT = { heikin: "10分間", seion: "静穏", max12: "風力12", shunkan: 
 }
 {
   // 今日の5問・上級の組み方（3年分）
-  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "";
+  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "", prevHk = [];
   const d0 = Date.parse("2026-11-24");
   for (let i = 0; i < 365 * 3; i++) {
     const d = new Date(d0 + i * 864e5).toISOString().slice(0, 10), dl = G.dailyTags(d), hl = G.hardTags(d);
     const dk = dl.map((t) => t.split("|")[0]), hk = hl.map((t) => t.split("|")[0]);
     if (dl.length !== 5 || new Set(dk).size !== 5 || dk.map((k) => G.BY[k].lv).join() !== "0,0,1,1,2") bad.push(d + " 今日");
-    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4])) bad.push(d + " 上級");
+    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4]) || (d > "2026-12-24" && prevHk.some((k) => hk.includes(k)))) bad.push(d + " 上級");
+    prevHk = hk;
     if (JSON.stringify(dl) !== JSON.stringify(G.dailyTags(d))) bad.push(d + " 同じにならない");
     if (dk.join() === prev) sameAsPrev++; prev = dk.join();
     if (i < 60) [...dk, ...hk].forEach((k) => cover.add(k));
@@ -93,8 +94,8 @@ const FACT = { heikin: "10分間", seion: "静穏", max12: "風力12", shunkan: 
   check("2か月のうちに31種類が全部出る・前の日と同じ組の日が少ない", cover.size === 31 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-24 に作ったもの）
   // 1問目だけでなく、いくつかの日の5問と上級3問の全部（種類と言い方・選び肢の印）を見る（種類や言い方を足すと、全部の日の問題が変わるため。shigaisen-yomi #1 の CodeRabbit）
-  const snap = ["2026-11-24", "2026-11-25", "2027-01-01"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return `${P.kind}:${P.v}`; }).join(",")).join(";");
-  check("過去の日（2026-11-24・11-25・2027-01-01）の5問と上級3問が作ったときのまま（種類・言い方を足す・並べ替える・消すと変わる）", snap === PINS, snap);
+  const snap = ["2026-11-24", "2026-11-25", "2026-12-23"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return `${P.kind}:${P.v}`; }).join(",")).join(";");
+  check("過去の日（2026-11-24・11-25・12-23）の5問と上級3問が作ったときのまま（種類・言い方を足す・並べ替える・消すと変わる）", snap === PINS, snap);
 }
 
 // ---- 2. ファイルの中身 ----
